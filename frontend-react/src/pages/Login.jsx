@@ -1,9 +1,12 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import apiFetch from "../services/api";
 
 function Login() {
     const navigate = useNavigate();
+    const { login } = useAuth();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -20,30 +23,13 @@ function Login() {
         setCargando(true);
 
         try {
-            const response = await fetch(
-                "http://localhost:3000/api/auth/login",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        email,
-                        password
-                    })
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                setEsError(true);
-                setMensaje(
-                    data.mensaje ||
-                    "No fue posible iniciar sesión."
-                );
-                return;
-            }
+            const data = await apiFetch("/auth/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    email,
+                    password
+                })
+            });
 
             if (!data.usuario || !data.token) {
                 setEsError(true);
@@ -53,33 +39,20 @@ function Login() {
                 return;
             }
 
-            // Guardar los datos de la sesión.
-            sessionStorage.setItem(
-                "erp_usuario",
-                JSON.stringify(data.usuario)
-            );
-
-            sessionStorage.setItem(
-                "erp_token",
-                data.token
-            );
-
-            // Verificar que la sesión se haya guardado.
-            console.log(
-                "Sesión guardada:",
-                Boolean(sessionStorage.getItem("erp_token")),
-                Boolean(sessionStorage.getItem("erp_usuario"))
-            );
+            // Guardar la sesión mediante AuthContext.
+            login(data);
 
             // Entrar al dashboard.
             navigate("/dashboard", { replace: true });
 
         } catch (error) {
-            console.error("Error de conexión:", error);
+            console.error("Error de inicio de sesión:", error);
 
             setEsError(true);
             setMensaje(
-                "No fue posible conectar con el servidor. Verifica que el backend esté funcionando."
+                error.status
+                    ? error.message
+                    : "No fue posible conectar con el servidor. Verifica que el backend esté funcionando."
             );
         } finally {
             setCargando(false);

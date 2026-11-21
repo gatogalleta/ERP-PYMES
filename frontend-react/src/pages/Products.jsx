@@ -1,9 +1,8 @@
-
 import { useCallback, useEffect, useState } from "react";
 import ERPLayout from "../components/ERPLayout";
+import { useAuth } from "../context/AuthContext";
+import apiFetch from "../services/api";
 import "../App.css";
-
-const API_URL = "http://localhost:3000/api";
 
 const formularioInicial = {
     nombre: "",
@@ -23,15 +22,10 @@ function formatoCOP(valor) {
 }
 
 function Products() {
-    // Obtener la sesión y los permisos del usuario.
-    const usuario = JSON.parse(
-        sessionStorage.getItem("erp_usuario") || "null"
-    );
+    // Obtener el usuario y los permisos desde AuthContext.
+const { usuario } = useAuth();
 
-    const esAdministrador = usuario?.rol === "Administrador";
-
-    // Token utilizado para las peticiones protegidas.
-    const token = sessionStorage.getItem("erp_token");
+const esAdministrador = usuario?.rol === "Administrador";
 
     const [productos, setProductos] = useState([]);
     const [categorias, setCategorias] = useState([]);
@@ -47,65 +41,46 @@ function Products() {
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
 
-    // Consultar productos, categorías y proveedores.
-    const cargarDatos = useCallback(async () => {
+// Consultar productos, categorías y proveedores.
+const cargarDatos = useCallback(async () => {
+    try {
+        const [
+            listaProductos,
+            listaCategorias,
+            listaProveedores,
+        ] = await Promise.all([
+            apiFetch("/productos"),
+            apiFetch("/categorias"),
+            apiFetch("/proveedores"),
+        ]);
 
-        try {
-            const encabezados = token
-                ? { Authorization: `Bearer ${token}` }
-                : {};
+        setProductos(listaProductos);
+        setCategorias(listaCategorias);
+        setProveedores(listaProveedores);
 
-            const respuestas = await Promise.all([
-                fetch(`${API_URL}/productos`, {
-                    headers: encabezados,
-                }),
-                fetch(`${API_URL}/categorias`, {
-                    headers: encabezados,
-                }),
-                fetch(`${API_URL}/proveedores`, {
-                    headers: encabezados,
-                }),
-            ]);
+    } catch (err) {
+        console.error("Error al cargar el catálogo:", err);
 
-            if (respuestas.some((respuesta) => !respuesta.ok)) {
-                if (respuestas.some((respuesta) => respuesta.status === 401)) {
-                    throw new Error(
-                        "Tu sesión no es válida o ha expirado. Inicia sesión nuevamente."
-                    );
-                }
+        setError(true);
 
-                throw new Error(
-                    "No fue posible consultar los datos. Verifica los permisos y el backend."
-                );
-            }
-
-            const [
-                listaProductos,
-                listaCategorias,
-                listaProveedores,
-            ] = await Promise.all(
-                respuestas.map((respuesta) => respuesta.json())
-            );
-
-            setProductos(listaProductos);
-            setCategorias(listaCategorias);
-            setProveedores(listaProveedores);
-        } catch (err) {
-            console.error("Error al cargar el catálogo:", err);
-            setError(true);
-            setMensaje(
-                err.message ||
+        setMensaje(
+            err.status === 401
+                ? "Tu sesión no es válida o ha expirado. Inicia sesión nuevamente."
+                : err.message ||
                     "No fue posible cargar los datos. Verifica que el backend esté funcionando."
-            );
-        } finally {
-            setCargando(false);
-        }
-    }, [token]);
+        );
+    } finally {
+        setCargando(false);
+    }
+}, []);
 
-    useEffect(() => {
-    Promise.resolve().then(() => {
+// Cargar el catálogo cuando se abre la página.
+useEffect(() => {
+    const temporizador = setTimeout(() => {
         cargarDatos();
-    });
+    }, 0);
+
+    return () => clearTimeout(temporizador);
 }, [cargarDatos]);
 
     // Buscar por nombre, categoría o proveedor.
@@ -207,48 +182,37 @@ function Products() {
         setGuardando(true);
 
         try {
-            const editando = productoEditando !== null;
+const editando = productoEditando !== null;
 
-            const url = editando
-                ? `${API_URL}/productos/${productoEditando}`
-                : `${API_URL}/productos`;
+await apiFetch(
+    editando
+        ? `/productos/${productoEditando}`
+        : "/productos",
+    {
+        method: editando ? "PUT" : "POST",
+        body: JSON.stringify({
+            nombre: formulario.nombre.trim(),
+            descripcion: formulario.descripcion.trim(),
+            precio_compra: precioCompra,
+            precio_venta: precioVenta,
+            id_categoria: Number(formulario.id_categoria),
+            id_proveedor: Number(formulario.id_proveedor),
+        }),
+    }
+);
 
-            const respuesta = await fetch(url, {
-                method: editando ? "PUT" : "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    nombre: formulario.nombre.trim(),
-                    descripcion: formulario.descripcion.trim(),
-                    precio_compra: precioCompra,
-                    precio_venta: precioVenta,
-                    id_categoria: Number(formulario.id_categoria),
-                    id_proveedor: Number(formulario.id_proveedor),
-                }),
-            });
+setFormulario(formularioInicial);
+setProductoEditando(null);
+setMostrarFormulario(false);
 
-            const resultado = await respuesta.json();
+setMensaje(
+    editando
+        ? "Producto actualizado correctamente en MySQL."
+        : "Producto registrado correctamente en MySQL."
+);
 
-            if (!respuesta.ok) {
-                throw new Error(
-                    resultado.mensaje ||
-                        "No fue posible guardar el producto."
-                );
-            }
+await cargarDatos();
 
-            setFormulario(formularioInicial);
-            setProductoEditando(null);
-            setMostrarFormulario(false);
-
-            setMensaje(
-                editando
-                    ? "Producto actualizado correctamente en MySQL."
-                    : "Producto registrado correctamente en MySQL."
-            );
-
-            await cargarDatos();
         } catch (err) {
             console.error("Error al guardar producto:", err);
             setError(true);
@@ -274,24 +238,9 @@ function Products() {
         setError(false);
 
         try {
-            const respuesta = await fetch(
-                `${API_URL}/productos/${id}`,
-                {
-                    method: "DELETE",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok) {
-                throw new Error(
-                    resultado.mensaje ||
-                        "No fue posible eliminar el producto."
-                );
-            }
+            await apiFetch(`/productos/${id}`, {
+    method: "DELETE",
+});
 
             setMensaje(
                 "Producto eliminado correctamente de MySQL."

@@ -1,20 +1,20 @@
-
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import "../App.css";
+
 
 function ERPLayout({ children }) {
     const [menuAbierto, setMenuAbierto] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
+    const { logout } = useAuth();
 
     const cerrarSesion = () => {
-    sessionStorage.removeItem("erp_usuario");
-    sessionStorage.removeItem("erp_token");
-
-    setMenuAbierto(false);
-    navigate("/login", { replace: true });
-};
+        logout();
+        setMenuAbierto(false);
+        navigate("/login", { replace: true });
+    };
 
     const cerrarMenu = () => {
         setMenuAbierto(false);

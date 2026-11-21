@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useState } from "react";
+import { useAuth } from "../context/AuthContext";
 import ERPLayout from "../components/ERPLayout";
 import "../App.css";
 
@@ -39,15 +39,7 @@ const indicadores = [
 ];
 
 function Dashboard() {
-    const [usuario] = useState(() => {
-        try {
-            return JSON.parse(
-                sessionStorage.getItem("erp_usuario") || "null"
-            );
-        } catch {
-            return null;
-        }
-    });
+    const { usuario } = useAuth();
 
     if (!usuario) {
         return null;
