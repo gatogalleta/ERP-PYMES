@@ -5,7 +5,8 @@
   "main": "src/app.js",
   "scripts": {
     "start": "node src/app.js",
-    "check": "node --check src/app.js && node --check src/controllers/productosController.js && node --check src/routes/productosRoutes.js"
+    "check": "node --check src/app.js && node --check src/controllers/productosController.js && node --check src/routes/productosRoutes.js",
+    "test": "node --test"
   },
   "keywords": [
     "erp",
